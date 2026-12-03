@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Muflone.Persistence.Sql.Dispatcher;
 using Muflone.Persistence.Sql.Persistence;
 
@@ -22,13 +23,16 @@ public static class PersistenceSqlHelper
 		if (ensureSchema)
 			services.AddHostedService<EventStoreSchemaInitializerHostedService>();
 
-		// var eventhubParameters = configurationManager.GetSection("Muflone:EventHub").Get<EventHubParameters>();
-		// services.AddSingleton<EventHubListener>(sp =>
-		// 	new EventHubListener(
-		// 		eventhubParameters!,
-		// 		sp.GetRequiredService<IEventBus>(),
-		// 		sp.GetRequiredService<ILogger<EventHubListener>>()));
-		// services.AddHostedService<EventHubListenerHostedService>();
+		var eventhubParameters = configurationManager.GetSection("Muflone:EventHub").Get<EventHubParameters>();
+		if (eventhubParameters is not null)
+		{
+			services.AddSingleton<EventHubListener>(sp =>
+				new EventHubListener(
+					eventhubParameters,
+					sp.GetRequiredService<IEventBus>(),
+					sp.GetRequiredService<ILogger<EventHubListener>>()));
+			services.AddHostedService<EventHubListenerHostedService>();
+		}
 
 		services.AddScoped<EventDispatcher>();
 		services.AddHostedService<EventDispatcherHostedService>();

@@ -17,18 +17,22 @@ public sealed class EventStoreRepository : IRepository
 	// private readonly BlobServiceClient _blobServiceClient;
 	private readonly EventStoreContext _eventStoreContext;
 	private readonly IEventBus _eventBus;
+	private readonly EventHubParameters? _eventHubParameters;
 
 	//This rename is needed to be consistent with naming convention of EventStore Javascript
-	public EventStoreRepository(EventStoreContext eventStoreContext, IEventBus eventBus)
-		: this(eventStoreContext, eventBus, (type, aggregateId) => $"{type.Name.ToLower()}{aggregateId.Replace("-","")}")
+	public EventStoreRepository(EventStoreContext eventStoreContext, IEventBus eventBus,
+		EventHubParameters? eventHubParameters) : this(eventStoreContext, eventBus, eventHubParameters,
+		(type, aggregateId) => $"{type.Name.ToLowerInvariant()}{aggregateId.Replace("-", "")}")
 	{
+		
 	}
 
-	public EventStoreRepository(EventStoreContext eventStoreContext, IEventBus eventBus, Func<Type, string, string> aggregateIdToStreamName)
+	public EventStoreRepository(EventStoreContext eventStoreContext, IEventBus eventBus, EventHubParameters? eventHubParameters, Func<Type, string, string> aggregateIdToStreamName)
 	{
 		_eventStoreContext = eventStoreContext;
 		_eventBus = eventBus;
 		_aggregateIdToStreamName = aggregateIdToStreamName;
+		_eventHubParameters =  eventHubParameters;
 	}
 	
 	public Task<TAggregate?> GetByIdAsync<TAggregate>(IDomainId id, CancellationToken cancellationToken = new ()) where TAggregate : class, IAggregate
@@ -112,10 +116,13 @@ public sealed class EventStoreRepository : IRepository
 		// *published* event; it is an identity column populated by the database on save). If publishing
 		// fails the position stays behind, so EventDispatcher re-publishes the gap at the next startup
 		// (at-least-once delivery: subscribers must be idempotent).
-		for (var i = 0; i < newEvents.Count; i++)
+		if (_eventHubParameters is null)
 		{
-			await _eventBus.PublishAsync((DomainEvent) newEvents[i], cancellationToken);
-			await EventStorePositionStore.AdvanceAsync(_eventStoreContext, entitiesToSave[i].CommitPosition, cancellationToken);
+			for (var i = 0; i < newEvents.Count; i++)
+			{
+				await _eventBus.PublishAsync((DomainEvent) newEvents[i], cancellationToken);
+				await EventStorePositionStore.AdvanceAsync(_eventStoreContext, entitiesToSave[i].CommitPosition, cancellationToken);
+			}
 		}
 	}
 

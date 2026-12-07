@@ -1,16 +1,19 @@
-﻿using Azure.Messaging.EventHubs;
+﻿using System.Globalization;
+using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Processor;
 using Azure.Storage.Blobs;
 using Microsoft.Extensions.Logging;
 using Muflone.Persistence.Sql.Helpers;
 using Muflone.Persistence.Sql.Models;
 using System.Text.Json;
+using Muflone.Persistence.Sql.Persistence;
 
 namespace Muflone.Persistence.Sql.Dispatcher;
 
 public sealed class EventHubListener(
     EventHubParameters eventHubParameters,
     IEventBus eventBus,
+    EventStoreContext eventStoreContext,
     ILogger<EventHubListener> logger)
     : IAsyncDisposable
 {
@@ -53,6 +56,9 @@ public sealed class EventHubListener(
  
             var @event = RepositoryHelper.DeserializeCloudEvent(GetEventElements(cols, current!));
             await eventBus.PublishAsync(@event, _cts!.Token).ConfigureAwait(false);
+            
+            var commitPosition = long.Parse(current!["CommitPosition"], CultureInfo.InvariantCulture);
+            await EventStorePositionStore.AdvanceAsync(eventStoreContext, commitPosition, CancellationToken.None);
  
             // Persist progress so we don't reprocess this event on restart
             await eventArgs.UpdateCheckpointAsync();

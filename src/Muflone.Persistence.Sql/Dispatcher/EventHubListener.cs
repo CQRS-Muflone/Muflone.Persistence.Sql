@@ -18,7 +18,7 @@ public sealed class EventHubListener(
         new BlobContainerClient(
             eventHubParameters.BlobStorageConnectionString,
             eventHubParameters.BlobStorageContainerName),
-        eventHubParameters.BlobConsumerGroup,
+        eventHubParameters.EventHubConsumerGroup,
         eventHubParameters.EventHubConnectionString,
         eventHubParameters.EventHubName);
     

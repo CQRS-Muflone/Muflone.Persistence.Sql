@@ -26,11 +26,8 @@ public static class PersistenceSqlHelper
 		var eventhubParameters = configurationManager.GetSection("Muflone:EventHub").Get<EventHubParameters>();
 		if (eventhubParameters is not null)
 		{
-			services.AddSingleton<EventHubListener>(sp =>
-				new EventHubListener(
-					eventhubParameters,
-					sp.GetRequiredService<IEventBus>(),
-					sp.GetRequiredService<ILogger<EventHubListener>>()));
+			services.AddSingleton(eventhubParameters);
+			services.AddSingleton<EventHubListener>();
 			services.AddHostedService<EventHubListenerHostedService>();
 		}
 

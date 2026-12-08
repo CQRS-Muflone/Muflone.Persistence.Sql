@@ -2,6 +2,7 @@
 using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Processor;
 using Azure.Storage.Blobs;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Muflone.Persistence.Sql.Helpers;
 using Muflone.Persistence.Sql.Models;
@@ -12,8 +13,7 @@ namespace Muflone.Persistence.Sql.Dispatcher;
 
 public sealed class EventHubListener(
     EventHubParameters eventHubParameters,
-    IEventBus eventBus,
-    EventStoreContext eventStoreContext,
+    IServiceScopeFactory scopeFactory,
     ILogger<EventHubListener> logger)
     : IAsyncDisposable
 {
@@ -55,9 +55,15 @@ public sealed class EventHubListener(
             var current = JsonSerializer.Deserialize<Dictionary<string, string>>(data.GetProperty("eventrow").GetProperty("current").GetString()!);
  
             var @event = RepositoryHelper.DeserializeCloudEvent(GetEventElements(cols, current!));
-            await eventBus.PublishAsync(@event, _cts!.Token).ConfigureAwait(false);
-            
             var commitPosition = long.Parse(current!["CommitPosition"], CultureInfo.InvariantCulture);
+
+            // EventHubListener is a singleton, so we cannot capture scoped services (IEventBus,
+            // EventStoreContext). Create a fresh scope per event and resolve them from it.
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var eventBus = scope.ServiceProvider.GetRequiredService<IEventBus>();
+            var eventStoreContext = scope.ServiceProvider.GetRequiredService<EventStoreContext>();
+
+            await eventBus.PublishAsync(@event, _cts!.Token).ConfigureAwait(false);
             await EventStorePositionStore.AdvanceAsync(eventStoreContext, commitPosition, CancellationToken.None);
  
             // Persist progress so we don't reprocess this event on restart
